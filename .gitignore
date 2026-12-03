@@ -1,2 +1,9 @@
 .env
 .agents/mcp_config.json
+.vscode/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+

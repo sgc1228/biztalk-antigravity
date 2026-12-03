@@ -188,3 +188,150 @@ Antigravity는 Chrome을 구동해 UI를 직접 검증할 수 있습니다. 브�
   하나라도 걸리면 실행을 멈추고 사용자에게 확인을 요청합니다.
 
 ---
+
+# 프로젝트 지침: 업무 말투 변환기 (`biztalk_antigravity`)
+
+아래 지침은 상단의 **Antigravity CLI 글로벌 공통 지침(§0~§10)** 과 함께 적용되는 본 프로젝트 전용 개요 및 개발 규칙입니다. 충돌 시 보안·안전 관련 글로벌 금지 규칙(§4~§9)을 우선합니다.
+
+---
+
+## 11. 프로젝트 개요 (Project Overview)
+
+- **서비스명**: 업무 말투 변환기 (One Day 바이브 코딩 프로젝트)
+- **목적**: 사용자가 하고 싶은 말을 편하게 입력하면, 선택한 수신 대상에 맞는 적절한 비즈니스 한국어 말투로 자동 변환해주는 웹 서비스
+- **기준 문서**:
+  - `개요서_업무말투변환기.md` (서비스 배경·핵심 흐름)
+  - `PRD_업무말투변환기.md` (완료 체크리스트·API 명세·단계별 구현 순서)
+- **전체 구조**:
+  `사용자 화면 (HTML5/CSS3/Vanilla JS)` → `처리 서버 (Python 3.11+ / FastAPI)` → `AI 모델 (LangChain + Upstage Solar)`
+
+---
+
+## 12. 구현 범위 및 제외 사항 (Scope & Non-Goals)
+
+### 필수 기능 (구현 대상)
+- **F-01 텍스트 입력**: 변환할 원문 입력창
+- **F-02 수신 대상 선택**: 4종 버튼 중 단일 선택(`active` 토글)
+- **F-03 말투 변환 처리**: `POST /api/convert` → LangChain → Upstage Solar 호출
+- **F-04 결과 출력**: 변환된 텍스트 화면 표시
+- **F-05 로딩 표시**: API 요청 중 진행 상태 표시
+- **F-06 결과 복사**: 변환 결과 클립보드 복사 버튼
+- **공통/운영**: `GET /health`, Swagger UI(`/docs`), CORS 설정, FastAPI 정적 페이지(`index.html`) 라우팅, GitHub 업로드 및 Vercel 배포
+
+### 제외 기능 (임의 추가 금지)
+- 로그인 / 회원 인증 기능
+- DB 구성 및 변환 이력 저장
+- 과도한 디자인 고도화 및 프론트엔드 프레임워크(React/Vue 등) 도입
+- 복잡한 에러 재시도 로직 및 PRD 체크리스트 외 기능
+
+---
+
+## 13. 기술 스택 및 목표 디렉토리 구조
+
+| 영역 | 기술 | 비고 |
+|------|------|------|
+| 프론트엔드 | HTML5 / CSS3 / JavaScript (ES6+) | 프레임워크 미사용 |
+| 백엔드 | Python 3.11+ / FastAPI / Uvicorn / Pydantic | |
+| AI 연동 | `langchain-upstage` (`ChatUpstage`) | `langchain-core`는 자동 설치. `langchain` 본체는 쓰지 않아 제외(12/3) |
+| AI 모델 | Upstage Solar (`Solar-Pro4` 기준) | 구현 전 공식 문서로 정확한 모델명 검증 필수 |
+| 환경 변수 | `python-dotenv` | `.env`의 `UPSTAGE_API_KEY` 로드 |
+| 배포 | GitHub / Vercel | 프론트엔드·백엔드 연동 배포 |
+
+> **문서 간 모델명 주의**: `개요서_업무말투변환기.md`에는 `Solar-Pro3`와 `Solar-Pro4`가 혼용되어 있고 `PRD_업무말투변환기.md`에는 `Solar-Pro4`로 명시되어 있습니다. 코드 작성 전 반드시 `context7` 또는 Upstage 공식 문서로 실제 호출 가능한 모델 ID를 확인한 뒤 진행합니다.
+
+### 목표 디렉토리 구조
+```text
+biztalk_antigravity/
+├── .venv/                         # Python 가상환경 (git 제외)
+├── .agents/
+│   ├── mcp_config.json            # context7, playwright MCP (git 제외)
+│   └── skills/
+│       ├── karpathy-guidelines/SKILL.md  # 과잉 구현 방지 · 최소 수정
+│       └── frontend-design/SKILL.md      # UI 레이아웃 · 타이포그래피 · 안내 문구
+├── backend/
+│   ├── main.py                    # FastAPI 앱, CORS, /health, 정적 페이지 라우팅
+│   ├── routers/convert.py         # POST /api/convert 라우터
+│   ├── services/tone_converter.py # LangChain + Upstage Solar 변환 로직
+│   ├── prompts/templates.py       # 수신 대상 4종 시스템 프롬프트
+│   ├── models/schemas.py          # Pydantic 요청/응답 스키마
+│   └── requirements.txt           # 최신 의존성 버전 명시
+├── frontend/
+│   ├── index.html
+│   ├── css/style.css
+│   └── js/app.js
+├── .env                           # UPSTAGE_API_KEY (git 제외, 열람·수정 금지)
+├── .gitignore
+├── AGENTS.md
+├── 개요서_업무말투변환기.md
+└── PRD_업무말투변환기.md
+```
+
+---
+
+## 14. API 및 도메인 계약 (API Contract)
+
+- **`GET /health`** → `200 OK`: `{ "status": "ok" }`
+- **`GET /docs`**: FastAPI 기본 Swagger UI 제공
+- **`POST /api/convert`**
+  - 요청: `{ "text": "원문(1자 이상)", "target_audience": "boss" | "colleague" | "client" | "team" }`
+  - 성공 (`200 OK`): `{ "converted_text": "...", "target_audience": "...", "original_text": "..." }`
+  - 오류: `422` (필수 필드 누락·허용값 위반), `500` (LLM API 호출 오류)
+
+### 수신 대상 4종 프롬프트 기준
+| 코드 | 대상 | 변환 톤 |
+|------|------|---------|
+| `boss` | 상사 / 임원 | 격식 있는 경어체, 공손하고 간결하게 |
+| `colleague` | 타팀 동료 | 정중하되 협조적인 업무 어조 |
+| `client` | 고객 / 외부 | 친절하고 신뢰감을 주는 서비스 어조 |
+| `team` | 팀 내 동료 | 간결하고 실무적인 어조 |
+
+---
+
+## 15. 프로젝트 개발 원칙 및 작업 순서
+
+### 15-1. 바이브 코딩 3원칙 (PRD §1)
+1. **완료 기준 먼저 정의**: `PRD_업무말투변환기.md` §2 완료 체크리스트 범위 안에서만 구현합니다.
+2. **조사 먼저, 구현 나중**: 외부 API(Upstage Solar), `langchain-upstage`(`ChatUpstage`), 패키지 최신 버전은 코드를 짜기 전에 조사 결과를 먼저 설명하고 진행합니다.
+3. **버그는 분석 먼저, 수정 나중**: 에러 발생 시 즉시 코드를 수정하지 않고 원인을 먼저 설명한 뒤 사용자와 합의해 수정합니다.
+
+### 15-2. 코딩 스타일 (`karpathy-guidelines` 스킬 연계)
+- 프로젝트에 설치된 `.agents/skills/karpathy-guidelines/SKILL.md`를 따릅니다.
+- **Think Before Coding**: 모호한 요구사항이나 문서 불일치는 추측하지 않고 먼저 질문합니다.
+- **Simplicity First**: 단일 용도 코드에 과도한 추상화·설정·예외 처리를 넣지 않습니다.
+- **Surgical Changes**: 요청과 무관한 기존 파일·주석·포맷은 건드리지 않습니다.
+- **Goal-Driven Execution**: 각 단계마다 검증 기준(엔드포인트 응답, UI 동작 등)을 정하고 확인합니다.
+
+### 15-3. 단계별 구현 순서 (PRD §8)
+- **STEP 1 (환경 준비)**: 디렉토리 생성 → `.gitignore` 보강 → `backend/requirements.txt` 작성(최신 버전) → `.venv` 생성 및 패키지 설치
+- **STEP 2 (백엔드)**: Upstage 연동 방식 사전 조사 → `schemas.py` → `templates.py` → `tone_converter.py` → `convert.py` → `main.py` → 로컬 서버 실행(`uvicorn main:app --reload --port 8000`) 및 `/health`, `/docs`, `/api/convert` 검증
+- **STEP 3 (프론트엔드)**: `index.html` → `style.css` → `app.js` → 버튼 토글·로딩·변환·복사 동작 검증
+  - 순수 HTML/CSS/JS(ES6+)만 사용하고 프레임워크·빌드 도구를 도입하지 않습니다.
+  - `app.js` 맨 위에 `API_BASE` 상수를 따로 두어 로컬(`http://localhost:8000`)과 배포 URL을 한 곳에서 바꿀 수 있게 합니다.
+  - 수신 대상 버튼은 한 번에 하나만 `active`가 되도록 토글합니다.
+- **STEP 4 (배포)**: `API_BASE` 및 CORS 배포 도메인 정합성 확인 → GitHub 푸시(사용자 확인 후) → Vercel 배포 및 실서비스 동작 확인
+
+### 15-4. MCP 도구 활용 규칙
+- **`context7`**: `fastapi`, `uvicorn`, `langchain`, `langchain-upstage`, `pydantic` 최신 버전 및 API 사용법 조회 시 우선 활용합니다.
+- **`playwright`**: 프론트엔드 UI 검증 시 로컬 개발 서버 대상 테스트에만 사용하며, 글로벌 지침 §6·§7(브라우저·MCP 통제)을 준수합니다.
+- **`github`**: 저장소 조회·이슈·PR 등 GitHub 연동 작업에 사용합니다. 커밋·푸시·이슈/PR 생성 등 변경 작업은 사용자 확인 후에만 합니다.
+- **`.agents/skills/frontend-design/SKILL.md`**: `frontend/`의 레이아웃·타이포그래피·색상·사용자 안내 문구를 작성할 때 참고합니다. 단, §12 제외 기능(과도한 디자인 고도화)을 넘지 않습니다.
+
+---
+
+## 16. 환경·보안·배포 체크리스트
+
+- **시크릿 보호**: `.env` 파일은 절대 읽거나 출력·수정·커밋하지 않습니다(§4-2). 코드에서는 `os.getenv("UPSTAGE_API_KEY")` 등 환경 변수로만 참조합니다.
+- **`.gitignore` 관리**: `.env`, `.agents/mcp_config.json`, `.vscode/`, `.venv/`, `__pycache__/`, `*.pyc`, `.DS_Store`, `node_modules/`가 등록되어 있습니다(STEP 1 완료, 12/3). 새 비밀 파일이 생기면 먼저 등록합니다.
+- **사전 확인 필수**: 패키지 설치(`pip install`), 가상환경 생성, 외부 API 호출 테스트, 배포·Git 원격 작업은 §5 절차에 따라 사전 안내 후 확인을 받습니다.
+- **배포 정합성**: 로컬에서는 `http://localhost:8000` 기준으로 개발하되, Vercel 배포 시 프론트엔드 정적 서빙 방식(`rewrites` 또는 FastAPI 정적 라우팅)과 `API_BASE`/CORS 허용 오리진이 일치하도록 점검합니다.
+
+
+---
+
+## 17. @PRD_업무말투변환기.md 문서와 AGENTS.md 문서 항상 최신화 하기
+
+- 모든 변경사항이 발생하면 (예를 들어 기능이나 요구사항이 변경 되거나, 화면명세가 변경되거나, Source Code가 변경 되거나 라이브러리 버전이 변경되면) 관련된 markdown 문서들도 반드시 업데이트 합니다. 
+
+- 구현이 완료된 사항들은 `@PRD_업무말투변환기.md\2. 완료 체크리스트`에 모두 체크표시를 해서 완료 되었음을 반드시 표시하세요.
+
+- `@PRD_업무말투변환기.md\8. 단계별 구현 순서` 에서도 단계별로 구현이 완료되면 체크표시를 해서 완료 되었음을 반드시 표시하세요.

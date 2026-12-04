@@ -75,12 +75,12 @@ async function convertTone() {
 
         const convertedText = typeof data?.converted_text === "string" ? data.converted_text : "";
         outputTextEl.value = convertedText;
-        copyBtn.disabled = !convertedText;
         setStatus(convertedText ? "말투 변환이 완료되었습니다." : "변환 결과가 비어 있습니다.");
     } catch {
         setStatus("서버에 연결하지 못했습니다. 백엔드 실행 상태를 확인하고 다시 시도해주세요.", true);
     } finally {
         setLoading(false);
+        copyBtn.disabled = !outputTextEl.value;
     }
 }
 
